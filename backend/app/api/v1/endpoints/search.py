@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_role
+from app.api.rate_limit import rate_limit_by_user
 from app.db.session import get_db
 from app.models.user import User, UserRole
 from app.schemas.search import ResumeSearchRequest, ResumeSearchResult
@@ -25,7 +26,11 @@ from app.services.search_service import semantic_search_resumes
 router = APIRouter(prefix="/search", tags=["Search"])
 
 
-@router.post("/resumes", response_model=list[ResumeSearchResult])
+@router.post(
+    "/resumes",
+    response_model=list[ResumeSearchResult],
+    dependencies=[Depends(rate_limit_by_user("search", limit=30, window_seconds=60))],
+)
 def search_resumes(
     request: ResumeSearchRequest,
     db: Session = Depends(get_db),

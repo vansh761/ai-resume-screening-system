@@ -123,7 +123,8 @@ def test_list_resumes_returns_only_own_resumes(client: TestClient) -> None:
         files={"file": ("a.docx", _make_docx_bytes("Candidate A resume"), "application/octet-stream")})
     response = client.get("/api/v1/resumes/", headers={"Authorization": f"Bearer {token_b}"})
     assert response.status_code == 200
-    assert response.json() == []
+    assert response.json()["items"] == []
+    assert response.json()["total"] == 0
 
 
 @pytest.mark.unit

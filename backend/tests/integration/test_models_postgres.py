@@ -12,6 +12,9 @@ from app.models import Job, JobStatus, Score, User, UserRole
 
 @pytest.fixture(scope="module")
 def pg_engine():
+    # SAFETY: teardown runs Base.metadata.drop_all(). Never let that touch a real database.
+    if not settings.POSTGRES_DB.endswith("_test"):
+        pytest.skip("Refusing to run: this test drops ALL tables. Use a database whose name ends in '_test'.")
     engine = create_engine(str(settings.DATABASE_URL))
     try:
         with engine.connect() as conn:

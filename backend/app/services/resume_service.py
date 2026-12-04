@@ -10,11 +10,11 @@ Commit BEFORE enqueue: the worker must be able to see the row.
 Known gap: if this process dies between the commit and the enqueue,
 the resume stays PENDING forever. Production fixes are a periodic
 sweeper (Celery Beat) that re-enqueues stale PENDING resumes, or a
-transactional outbox. Not built here; documented on purpose.
+transactional outbox. scripts/requeue_stale_pending.py is the manual
+version of that sweeper.
 """
 
 import uuid
-from typing import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -23,6 +23,7 @@ from app.core.config import settings
 from app.core.logging_config import get_logger
 from app.models.resume import FileType, ProcessingStatus, Resume
 from app.models.user import User
+from app.services.pagination import PageParams, paginate_query
 from app.services.storage import get_storage_backend
 
 logger = get_logger(__name__)
@@ -115,7 +116,13 @@ def get_resume_for_candidate(db: Session, resume_id: uuid.UUID, candidate_id: uu
     ).scalar_one_or_none()
 
 
-def list_resumes_for_candidate(db: Session, candidate_id: uuid.UUID) -> Sequence[Resume]:
-    return db.execute(
-        select(Resume).where(Resume.candidate_id == candidate_id).order_by(Resume.created_at.desc())
-    ).scalars().all()
+def list_resumes_for_candidate(
+    db: Session, candidate_id: uuid.UUID, params: PageParams
+) -> tuple[list[Resume], int]:
+    """One candidate's resumes, newest first (id breaks ties so pages are stable)."""
+    stmt = (
+        select(Resume)
+        .where(Resume.candidate_id == candidate_id)
+        .order_by(Resume.created_at.desc(), Resume.id)
+    )
+    return paginate_query(db, stmt, params)

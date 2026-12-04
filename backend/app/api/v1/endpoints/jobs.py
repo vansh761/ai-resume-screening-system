@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, require_role
+from app.api.pagination import Page, page_params
 from app.db.session import get_db
 from app.models.job import Job, JobStatus
 from app.models.user import User, UserRole
@@ -17,6 +18,7 @@ from app.services.job_service import (
     list_open_jobs,
     update_job_status,
 )
+from app.services.pagination import PageParams
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
 
@@ -58,16 +60,22 @@ def create_job_endpoint(
     return _to_job_read(job)
 
 
-@router.get("/", response_model=list[JobRead])
+@router.get("/", response_model=Page[JobRead])
 def list_jobs(
+    params: PageParams = Depends(page_params),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[JobRead]:
+) -> Page[JobRead]:
     if current_user.role == UserRole.RECRUITER:
-        jobs = list_jobs_for_recruiter(db, current_user.id)
+        jobs, total = list_jobs_for_recruiter(db, current_user.id, params)
     else:
-        jobs = list_open_jobs(db)
-    return [_to_job_read(j) for j in jobs]
+        jobs, total = list_open_jobs(db, params)
+    return Page[JobRead](
+        items=[_to_job_read(j) for j in jobs],
+        total=total,
+        limit=params.limit,
+        offset=params.offset,
+    )
 
 
 @router.get("/{job_id}", response_model=JobRead)

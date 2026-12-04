@@ -6,10 +6,13 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_role
+from app.api.pagination import Page, page_params
+from app.api.rate_limit import rate_limit_by_user
 from app.db.session import get_db
 from app.models.resume import Resume
 from app.models.user import User, UserRole
 from app.schemas.resume import ResumeRead, ResumeSummary
+from app.services.pagination import PageParams
 from app.services.resume_service import (
     FileTooLargeError,
     UnsupportedFileTypeError,
@@ -35,7 +38,12 @@ def _to_resume_read(resume: Resume) -> ResumeRead:
     )
 
 
-@router.post("/upload", response_model=ResumeRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/upload",
+    response_model=ResumeRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_by_user("upload", limit=10, window_seconds=60))],
+)
 async def upload_resume_endpoint(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
@@ -61,23 +69,29 @@ async def upload_resume_endpoint(
     return _to_resume_read(resume)
 
 
-@router.get("/", response_model=list[ResumeSummary])
+@router.get("/", response_model=Page[ResumeSummary])
 def list_my_resumes(
+    params: PageParams = Depends(page_params),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.CANDIDATE)),
-) -> list[ResumeSummary]:
-    resumes = list_resumes_for_candidate(db, current_user.id)
-    return [
-        ResumeSummary(
-            id=r.id,
-            original_filename=r.original_filename,
-            file_type=r.file_type,
-            processing_status=r.processing_status,
-            created_at=r.created_at,
-            has_parsed_text=r.parsed_text is not None,
-        )
-        for r in resumes
-    ]
+) -> Page[ResumeSummary]:
+    resumes, total = list_resumes_for_candidate(db, current_user.id, params)
+    return Page[ResumeSummary](
+        items=[
+            ResumeSummary(
+                id=r.id,
+                original_filename=r.original_filename,
+                file_type=r.file_type,
+                processing_status=r.processing_status,
+                created_at=r.created_at,
+                has_parsed_text=r.parsed_text is not None,
+            )
+            for r in resumes
+        ],
+        total=total,
+        limit=params.limit,
+        offset=params.offset,
+    )
 
 
 @router.get("/{resume_id}", response_model=ResumeRead)

@@ -51,7 +51,10 @@ class Settings(BaseSettings):
     ALLOWED_RESUME_EXTENSIONS: List[str] = Field(default_factory=lambda: [".pdf", ".docx"])
     UPLOAD_DIR: str = "uploads"
 
-    RATE_LIMIT_PER_MINUTE: int = 60
+    RATE_LIMIT_PER_MINUTE: int = 60  # legacy placeholder from Milestone 1; real limits are set per endpoint
+    RATE_LIMIT_ENABLED: bool = True
+    # Separate Redis DB from Celery's (0), so limiter keys never mix with task queues.
+    RATE_LIMIT_REDIS_DB: int = 1
 
     DEFAULT_PAGE_SIZE: int = 20
     MAX_PAGE_SIZE: int = 100

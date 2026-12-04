@@ -92,7 +92,7 @@ def test_full_job_application_scoring_flow(client: TestClient, db_session) -> No
 
     list_response = client.get("/api/v1/jobs/", headers={"Authorization": f"Bearer {candidate_token}"})
     assert list_response.status_code == 200
-    assert any(j["id"] == job_id for j in list_response.json())
+    assert any(j["id"] == job_id for j in list_response.json()["items"])
 
     apply_response = client.post(
         "/api/v1/applications/",
@@ -119,8 +119,8 @@ def test_full_job_application_scoring_flow(client: TestClient, db_session) -> No
         headers={"Authorization": f"Bearer {recruiter_token}"},
     )
     assert ranked_response.status_code == 200
-    assert len(ranked_response.json()) == 1
-    assert ranked_response.json()[0]["score"]["overall_score"] > 0
+    assert ranked_response.json()["total"] == 1
+    assert ranked_response.json()["items"][0]["score"]["overall_score"] > 0
 
 
 @pytest.mark.unit

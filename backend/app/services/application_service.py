@@ -3,7 +3,6 @@ Application service.
 """
 
 import uuid
-from typing import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,6 +12,7 @@ from app.models.application import Application, ApplicationStatus
 from app.models.job import Job
 from app.models.resume import ProcessingStatus, Resume
 from app.models.score import Score
+from app.services.pagination import PageParams, paginate_query
 
 
 class DuplicateApplicationError(Exception):
@@ -76,19 +76,30 @@ def get_application(db: Session, application_id: uuid.UUID) -> Application | Non
     return db.get(Application, application_id)
 
 
-def list_applications_for_job(db: Session, job_id: uuid.UUID) -> Sequence[Application]:
-    return db.execute(
+def list_applications_for_job(
+    db: Session, job_id: uuid.UUID, params: PageParams
+) -> tuple[list[Application], int]:
+    """
+    Ranked best-fit first. Score is one-to-one with Application, so the
+    join neither drops nor duplicates rows and the total stays accurate.
+    The primary key breaks ties between equal scores so pages are stable.
+    """
+    stmt = (
         select(Application)
         .join(Score, Score.application_id == Application.id)
         .where(Application.job_id == job_id)
-        .order_by(Score.overall_score.desc())
-    ).scalars().all()
+        .order_by(Score.overall_score.desc(), Application.id)
+    )
+    return paginate_query(db, stmt, params)
 
 
-def list_applications_for_candidate(db: Session, candidate_id: uuid.UUID) -> Sequence[Application]:
-    return db.execute(
+def list_applications_for_candidate(
+    db: Session, candidate_id: uuid.UUID, params: PageParams
+) -> tuple[list[Application], int]:
+    stmt = (
         select(Application)
         .join(Resume, Resume.id == Application.resume_id)
         .where(Resume.candidate_id == candidate_id)
-        .order_by(Application.created_at.desc())
-    ).scalars().all()
+        .order_by(Application.created_at.desc(), Application.id)
+    )
+    return paginate_query(db, stmt, params)

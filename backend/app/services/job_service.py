@@ -3,7 +3,6 @@ Job posting service.
 """
 
 import uuid
-from typing import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,6 +12,7 @@ from app.core.logging_config import get_logger
 from app.models.job import Job, JobStatus
 from app.models.skill import JobSkill, Skill
 from app.models.user import User
+from app.services.pagination import PageParams, paginate_query
 
 logger = get_logger(__name__)
 
@@ -69,16 +69,16 @@ def get_job(db: Session, job_id: uuid.UUID) -> Job | None:
     return db.get(Job, job_id)
 
 
-def list_jobs_for_recruiter(db: Session, recruiter_id: uuid.UUID) -> Sequence[Job]:
-    return db.execute(
-        select(Job).where(Job.recruiter_id == recruiter_id).order_by(Job.created_at.desc())
-    ).scalars().all()
+def list_jobs_for_recruiter(
+    db: Session, recruiter_id: uuid.UUID, params: PageParams
+) -> tuple[list[Job], int]:
+    stmt = select(Job).where(Job.recruiter_id == recruiter_id).order_by(Job.created_at.desc(), Job.id)
+    return paginate_query(db, stmt, params)
 
 
-def list_open_jobs(db: Session) -> Sequence[Job]:
-    return db.execute(
-        select(Job).where(Job.status == JobStatus.OPEN).order_by(Job.created_at.desc())
-    ).scalars().all()
+def list_open_jobs(db: Session, params: PageParams) -> tuple[list[Job], int]:
+    stmt = select(Job).where(Job.status == JobStatus.OPEN).order_by(Job.created_at.desc(), Job.id)
+    return paginate_query(db, stmt, params)
 
 
 def update_job_status(db: Session, job: Job, new_status: JobStatus) -> Job:
