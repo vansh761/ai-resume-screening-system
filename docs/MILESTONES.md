@@ -228,3 +228,42 @@ the most relevant resumes ranked by similarity.
 - `DEBUG=true` echoes every SQL statement into the API and worker logs
 
 **Status:** Done. 122 tests passing, and the async path verified end to end against real Redis, Postgres and a worker.
+
+---
+
+## Milestone 11 — API Hardening
+
+**Goal:** Make the API safe to put in front of real users: bounded list responses, abuse limits on expensive endpoints, and strict validation at the door.
+
+**What we built:**
+- **Pagination** on every list endpoint (resumes, jobs, applications, ranked applicants): `limit`/`offset` with a server-side maximum (default 20, max 100), response `{items, total, limit, offset}`. Every query has a deterministic ORDER BY ending in the primary key, so equal scores or timestamps can't make an item repeat or vanish across pages
+- **Rate limiting**: a Redis fixed-window limiter implemented as one Lua script (atomic `INCR` + `PEXPIRE`). Login and signup are limited per client IP (10/minute, 10/hour); resume upload and candidate search per user (10/minute, 30/minute). Blocked requests get `429` with `Retry-After`
+- **Upload validation**: client filenames reduced to a bounded basename; file signature checked (PDF marker in the first 1 KB, DOCX zip header) so a renamed text file gets a `400` before anything is stored; uploads read with a size cap
+- **Schema limits** on job creation matching the database columns
+- Tests: 9 pagination, 6 unit + 4 real-Redis rate limiting, 27 validation/storage. Full suite: 164 unit tests passing
+
+**Key decisions:**
+- Offset pagination with a total rather than cursors: a UI needs "page 3 of 12", and at this scale OFFSET costs nothing. Cursor (keyset) pagination is the upgrade for very large tables
+- The list response shape changed in place on `/api/v1` (a breaking change). There are no external clients; a public API would introduce `/v2` instead
+- Own limiter instead of a library: about 40 lines that can be explained end to end. The Lua script exists because `INCR` then `EXPIRE` as two commands can crash between them and leave a counter with no expiry, blocking a client forever; the script also repairs a counter that lacks a TTL
+- Fail-open when Redis is down, with a 1-second socket timeout so that takes effect quickly. A Redis outage shouldn't lock everyone out of login; the cost is that an attacker who can take Redis down loses the protection
+- Client IP is `request.client.host`; `X-Forwarded-For` is never read because clients can forge it. Behind a real proxy, configure uvicorn's forwarded-IP trust
+- The limiter is a FastAPI dependency whose backing store is injectable, so tests override it with an in-memory fake and never need Redis; the real script is covered by separate integration tests (including 25 concurrent requests against a limit of 5)
+- Limiter keys live in Redis DB 1; Celery uses DB 0
+
+**Bugs hit & root causes:**
+- `LocalStorageBackend` (written in Milestone 4) contained paths with a string-prefix check, which accepts a sibling directory such as `uploads_evil` for base `uploads`; and the base directory itself passed too. Reproduced with failing tests first (2 failed, 2 passed), then fixed with `Path.is_relative_to`. The Milestone 4 test only covered `../../etc/passwd`
+- Several long heredoc pastes silently failed to write files, leaving services updated and endpoints not; the API returned 500 until fixed (`TypeError: missing 1 required positional argument: 'params'`). Writing each file with a small Python script that prints what it wrote ended the problem
+- A list of Milestone 2 integration tests calls `Base.metadata.drop_all()` against whatever database the app is configured for, which inside the containers is the live one. It never ran because `-m unit` excludes it. It now refuses to run unless the database name ends in `_test`
+- After a `docker compose down` and `up -d backend`, the worker container was not recreated. Uploads were accepted and queued but never processed, and the first diagnosis looked like hanging tasks. Four messages waited in Redis until `up -d worker`, then all four resolved correctly. Starting with plain `docker compose up -d` avoids it
+
+**Known gaps (deliberate):**
+- Fixed windows allow a burst at a window boundary (N at the end of one window plus N at the start of the next); a sliding window avoids that at the cost of more memory per key
+- No per-account lockout: it would stop a distributed attack on one account but also lets an attacker lock a victim out
+- The request body size is capped at the application, but Starlette has already spooled the multipart body by then; capping the body itself belongs at the reverse proxy
+- Offset pagination walks past skipped rows on huge tables and can shift items between pages if rows are inserted during paging
+- Signature checks verify a file's claimed type, not that it is valid or safe; the parsers still handle bad input and mark the resume FAILED
+- No consistent error envelope: our errors are `{"detail": "..."}` and FastAPI's validation errors put a list under `detail` (left as FastAPI's standard behavior)
+- Search is not paginated (it returns a ranked top-k, capped at 50)
+
+**Status:** Done. 164 unit tests plus 4 real-Redis integration tests passing; behavior verified live (429 with Retry-After after ten bad logins, HTTP 400 for a renamed text file, queue backlog drained after a worker restart).
