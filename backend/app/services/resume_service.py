@@ -25,6 +25,7 @@ from app.models.resume import FileType, ProcessingStatus, Resume
 from app.models.user import User
 from app.services.pagination import PageParams, paginate_query
 from app.services.storage import get_storage_backend
+from app.utils.filenames import sanitize_filename
 
 logger = get_logger(__name__)
 
@@ -42,6 +43,22 @@ class FileTooLargeError(Exception):
     pass
 
 
+def _matches_signature(file_bytes: bytes, file_type: FileType) -> bool:
+    """
+    Cheap content check, so a renamed text file is rejected at the door
+    instead of becoming a stored file plus a task that is bound to fail.
+    DOCX is a zip archive, which starts with the four bytes 50 4B 03 04.
+    PDF readers accept the "%PDF-" marker anywhere in the first 1024 bytes,
+    so we do too. This only checks the file's claimed type; it does not
+    prove the file is valid or safe, and the parsers still handle bad input.
+    """
+    if file_type == FileType.PDF:
+        return b"%PDF-" in file_bytes[:1024]
+    if file_type == FileType.DOCX:
+        return file_bytes.startswith(b"PK\x03\x04")
+    return False
+
+
 def _validate_and_resolve_file_type(filename: str, file_bytes: bytes) -> FileType:
     suffix = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     if suffix not in ALLOWED_EXTENSION_TO_FILETYPE:
@@ -56,7 +73,12 @@ def _validate_and_resolve_file_type(filename: str, file_bytes: bytes) -> FileTyp
             f"File exceeds the maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB} MB"
         )
 
-    return ALLOWED_EXTENSION_TO_FILETYPE[suffix]
+    file_type = ALLOWED_EXTENSION_TO_FILETYPE[suffix]
+    if not _matches_signature(file_bytes, file_type):
+        raise UnsupportedFileTypeError(
+            f"File content does not look like a {file_type.value.upper()} file."
+        )
+    return file_type
 
 
 def dispatch_resume_processing(resume_id: uuid.UUID) -> None:
@@ -81,6 +103,7 @@ def upload_resume(db: Session, candidate: User, filename: str, file_bytes: bytes
     broker is unreachable the resume is marked FAILED (visible to the
     user) rather than left PENDING forever.
     """
+    filename = sanitize_filename(filename)
     file_type = _validate_and_resolve_file_type(filename, file_bytes)
 
     storage_key = f"{candidate.id}/{uuid.uuid4().hex}_{filename}"

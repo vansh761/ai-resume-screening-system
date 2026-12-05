@@ -63,4 +63,4 @@ if good:
     print("   skills:", good["extracted_skills"], "| years:", good["years_experience"],
           "| education:", good["education_level"])
 
-upload_and_watch("corrupt file", "bad.docx", b"this is not a real docx")
+upload_and_watch("corrupt file", "bad.docx", b"PK\x03\x04 zip signature but not a real docx")

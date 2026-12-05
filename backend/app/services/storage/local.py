@@ -11,8 +11,12 @@ class LocalStorageBackend(StorageBackend):
         self.base_dir.mkdir(parents=True, exist_ok=True)
 
     def _resolve(self, storage_key: str) -> Path:
-        resolved = (self.base_dir / storage_key).resolve()
-        if not str(resolved).startswith(str(self.base_dir.resolve())):
+        base = self.base_dir.resolve()
+        resolved = (base / storage_key).resolve()
+        # Compare path COMPONENTS, not strings: a string-prefix check accepts a
+        # sibling like "uploads_evil" for base "uploads". The base directory
+        # itself is not a valid file location either.
+        if resolved == base or not resolved.is_relative_to(base):
             raise ValueError(f"Invalid storage key (path traversal attempt): {storage_key}")
         return resolved
 

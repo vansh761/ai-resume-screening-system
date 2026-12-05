@@ -215,7 +215,7 @@ def test_enqueue_failure_marks_resume_failed(client: TestClient, storage, monkey
 def test_corrupt_upload_ends_failed_not_crashed(client: TestClient, storage) -> None:
     token = _signup(client, "corrupt-upload@example.com", "candidate")
 
-    response = _upload(client, token, "bad.docx", b"definitely not a docx")
+    response = _upload(client, token, "bad.docx", b"PK\x03\x04 zip signature but not a real docx")
 
     assert response.status_code == 201
     assert response.json()["processing_status"] == "failed"

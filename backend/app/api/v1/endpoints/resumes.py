@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_role
 from app.api.pagination import Page, page_params
 from app.api.rate_limit import rate_limit_by_user
+from app.core.config import settings
 from app.db.session import get_db
 from app.models.resume import Resume
 from app.models.user import User, UserRole
@@ -57,7 +58,11 @@ async def upload_resume_endpoint(
     finishes) tells the client the asynchronous part is still running.
     Poll GET /resumes/{id} until it becomes "completed" or "failed".
     """
-    file_bytes = await file.read()
+    # Read at most limit + 1 bytes: enough to detect "too large" without ever
+    # holding an oversized upload in memory. (Starlette has already spooled the
+    # multipart body to a temp file by this point; capping the request body
+    # itself belongs at the reverse proxy.)
+    file_bytes = await file.read(settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024 + 1)
 
     try:
         resume = upload_resume(db, current_user, file.filename, file_bytes)
