@@ -254,7 +254,7 @@ the most relevant resumes ranked by similarity.
 **Bugs hit & root causes:**
 - `LocalStorageBackend` (written in Milestone 4) contained paths with a string-prefix check, which accepts a sibling directory such as `uploads_evil` for base `uploads`; and the base directory itself passed too. Reproduced with failing tests first (2 failed, 2 passed), then fixed with `Path.is_relative_to`. The Milestone 4 test only covered `../../etc/passwd`
 - Several long heredoc pastes silently failed to write files, leaving services updated and endpoints not; the API returned 500 until fixed (`TypeError: missing 1 required positional argument: 'params'`). Writing each file with a small Python script that prints what it wrote ended the problem
-- A list of Milestone 2 integration tests calls `Base.metadata.drop_all()` against whatever database the app is configured for, which inside the containers is the live one. It never ran because `-m unit` excludes it. It now refuses to run unless the database name ends in `_test`
+- A Milestone 2 integration test fixture calls `Base.metadata.drop_all()` against whatever database the app is configured for, which inside the containers is the live one. It never ran because `-m unit` excludes it. It now refuses to run unless the database name ends in `_test`
 - After a `docker compose down` and `up -d backend`, the worker container was not recreated. Uploads were accepted and queued but never processed, and the first diagnosis looked like hanging tasks. Four messages waited in Redis until `up -d worker`, then all four resolved correctly. Starting with plain `docker compose up -d` avoids it
 
 **Known gaps (deliberate):**
