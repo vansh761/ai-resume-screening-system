@@ -20,7 +20,6 @@ from app.services.candidate_analysis_service import (
     find_similar_resumes,
 )
 from app.services.job_service import get_job
-from app.services.resume_service import get_resume_for_candidate
 
 router = APIRouter(prefix="/analysis", tags=["Candidate Analysis"])
 

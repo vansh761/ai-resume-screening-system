@@ -1,0 +1,9 @@
+# Ruff configuration. CI runs `ruff check app tests scripts` from backend/.
+target-version = "py311"
+
+[lint.per-file-ignores]
+# SQLAlchemy relationships are declared as string annotations (Mapped["Job"]) so
+# model files don't import each other circularly. SQLAlchemy resolves those names
+# from its own registry when mappers are configured, so ruff can't see them.
+# Ignored only here: an undefined name anywhere else is still a build failure.
+"app/models/*.py" = ["F821"]

@@ -15,7 +15,6 @@ access control. Role enforcement (recruiter-only) happens at the API
 layer via `require_role`, same as every other recruiter-only action.
 """
 
-import uuid
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session

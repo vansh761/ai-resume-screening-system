@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.base_class import Base
-from app.models import Job, JobStatus, Score, User, UserRole
+from app.models import Job, Score, User, UserRole
 
 
 @pytest.fixture(scope="module")

@@ -10,7 +10,6 @@ resume/application, no matter how many times the data is viewed.
 
 from sqlalchemy.orm import Session
 
-from app.ai.llm_client import LLMGenerationError
 from app.ai.resume_insights import (
     generate_interview_questions,
     suggest_resume_improvements,

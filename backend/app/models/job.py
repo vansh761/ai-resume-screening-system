@@ -4,7 +4,7 @@ import enum
 import uuid
 from typing import List, Optional
 
-from sqlalchemy import Enum, Float, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import Enum, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base_class import Base, GUID, TimestampMixin, UUIDPrimaryKeyMixin
