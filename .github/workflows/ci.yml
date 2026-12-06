@@ -1,0 +1,144 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+  pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+  workflow_dispatch:
+
+# Least privilege: these jobs only read the repository.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run it makes obsolete.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.11"
+  # Must match the torch in the Docker image. Installed first, from the CPU-only
+  # index, so pip never downloads the multi-gigabyte CUDA build.
+  TORCH_VERSION: "2.3.1"
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install ruff (same version as requirements.txt)
+        run: pip install ruff==0.6.9
+      - name: ruff check
+        working-directory: backend
+        run: ruff check app tests scripts
+
+  test:
+    name: Tests (unit, migrations, integration)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          # Throwaway database. The name must end in "_test": the old integration
+          # test drops every table on teardown and refuses to run otherwise.
+          POSTGRES_DB: resume_screening_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ENVIRONMENT: ci
+      SECRET_KEY: ci-only-secret-key
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: resume_screening_test
+      REDIS_HOST: localhost
+      REDIS_PORT: "6379"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install CPU-only PyTorch
+        run: pip install "torch==${TORCH_VERSION}+cpu" --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore embedding model cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: hf-all-MiniLM-L6-v2-v1
+
+      - name: Download the embedding model (fails here, clearly, if the hub is unreachable)
+        run: python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
+
+      - name: Migrate an empty database to head
+        run: alembic upgrade head
+
+      - name: Check that models and migrations agree
+        run: alembic check
+
+      - name: Unit tests with coverage
+        run: pytest -m unit -q -p no:cacheprovider --cov=app --cov-report=term-missing:skip-covered
+
+      - name: Integration tests (real Postgres and real Redis)
+        run: pytest -m integration -q -p no:cacheprovider
+
+  docker-image:
+    name: Docker image builds and runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the backend image
+        run: docker build -t resume-screening-backend:ci backend
+
+      - name: App and worker import cleanly inside the image
+        run: |
+          docker run --rm -e SECRET_KEY=ci -e POSTGRES_PASSWORD=ci resume-screening-backend:ci \
+            python -c "import app.main, app.workers.tasks; print('imports ok')"
+
+      - name: Embedding model is baked into the image (works offline)
+        run: |
+          docker run --rm -e HF_HUB_OFFLINE=1 resume-screening-backend:ci \
+            python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2'); print('model available offline')"

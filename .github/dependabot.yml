@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # Keeps the action versions in .github/workflows current. GitHub removed the
+  # Node 20 runtime in September 2026, so unmaintained pins stop working.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
