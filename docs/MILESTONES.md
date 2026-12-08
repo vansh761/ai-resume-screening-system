@@ -267,3 +267,41 @@ the most relevant resumes ranked by similarity.
 - Search is not paginated (it returns a ranked top-k, capped at 50)
 
 **Status:** Done. 164 unit tests plus 4 real-Redis integration tests passing; behavior verified live (429 with Retry-After after ten bad logins, HTTP 400 for a renamed text file, queue backlog drained after a worker restart).
+
+---
+
+## Milestone 12 — Continuous Integration (GitHub Actions)
+
+**Goal:** Every push proves the project works on a clean machine: lint, migrations, tests and the Docker image, without relying on this laptop.
+
+**What we built** (`.github/workflows/ci.yml`, `.github/dependabot.yml`, `backend/ruff.toml`):
+- **Lint job:** `ruff check app tests scripts` (same pinned version as `requirements.txt`)
+- **Test job:** Postgres 16 and Redis 7 service containers; CPU-only PyTorch installed before everything else; pip and embedding-model caches; `alembic upgrade head` on an empty database; `alembic check`, which fails if a model changed without a migration; the 164 unit tests with a coverage report and an 85% floor; then the integration tests against real Postgres and real Redis
+- **Docker job:** builds the backend image, imports the app and the Celery task module inside it, and checks that the embedding model is baked in by loading it with the network disabled
+- Dependabot keeps the action versions current. The workflow triggers on pushes to `main`, pull requests and manual runs, skips Markdown-only changes, cancels superseded runs, and uses read-only permissions
+
+**Measured (run #2, green):** whole workflow 3m52s; test job 2m15s; unit suite 40s; coverage 90% (1,645 statements, 158 missed); 164 unit tests plus 5 integration tests. The same suite took 2 to 9 minutes locally on the 2-core, 2.8 GB machine
+
+**Key decisions:**
+- Action versions (`checkout@v7`, `setup-python@v7`, `cache@v6`) were looked up rather than written from memory: GitHub forced Node 20 actions onto Node 24 in June 2026 and removed Node 20 from runners in September. No third-party actions, to keep version risk low
+- CPU torch is pinned to the version in the working Docker image (2.3.1) and installed first, so the runner never downloads the multi-gigabyte CUDA build
+- The integration database is named `resume_screening_test` on purpose: the Milestone 2 test drops every table on teardown and now refuses to run on any database not ending in `_test`. CI is the first place that test runs routinely
+- No formatter gate: the code was never auto-formatted, so enforcing it would mean one huge unrelated diff. Deliberate, and revisitable
+- Ruff ignores F821 only under `app/models/`. SQLAlchemy relationships use string annotations (`Mapped["Job"]`) to avoid circular imports, and ruff can't see that SQLAlchemy resolves them. An undefined name anywhere else still fails the build
+- Lint scope excludes `alembic/` (generated migrations, a star import in `env.py`)
+- Coverage floor is 85%, set from the measured 90% rather than guessed
+
+**Rehearsal before pushing:** the CI steps were run locally first against a throwaway database: all three migrations apply to an empty database, `alembic check` reports no drift, the 5 integration tests pass, and the installed torch, numpy, spaCy and sentence-transformers versions were read from the working image
+
+**Bugs hit & root causes:**
+- Ruff reported 19 findings locally before the first push: 5 genuinely unused imports, and 14 F821 reports on model relationship annotations that aren't bugs. The first CI run (pushed before those were fixed) failed; the follow-up commit removed the imports and added `ruff.toml`, and the next run was green
+- `ruff --fix` and `pytest --cov` could not run inside the container: the container user can't write into the bind-mounted folder (`.ruff_cache`, `.coverage`). The same mismatch as the Alembic and `uploads/` cases earlier. The coverage run still printed all 164 passes and then crashed saving its data file
+
+**Known gaps (deliberate):**
+- No lock file or constraints file: transitive dependencies can drift between CI runs and the Docker image. A `constraints.txt` generated from the working image is the fix if CI turns flaky
+- Test coverage gaps: the real Celery task wrapper is only covered by manual runs (unit tests use an inline runner), only the summary path of the insights caching is unit-tested, and the seed script has no test
+- The real Gemini test (`llm_integration`) never runs in CI, because it needs a secret and spends quota
+- This is CI only. Nothing deploys, and the Docker image isn't published anywhere
+- CI depends on Hugging Face being reachable when the model cache is cold
+
+**Status:** Done. All three jobs green.

@@ -118,7 +118,7 @@ jobs:
         run: alembic check
 
       - name: Unit tests with coverage
-        run: pytest -m unit -q -p no:cacheprovider --cov=app --cov-report=term-missing:skip-covered
+        run: pytest -m unit -q -p no:cacheprovider --cov=app --cov-report=term-missing:skip-covered --cov-fail-under=85
 
       - name: Integration tests (real Postgres and real Redis)
         run: pytest -m integration -q -p no:cacheprovider
