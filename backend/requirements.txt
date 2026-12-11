@@ -12,7 +12,7 @@ alembic==1.13.3
 psycopg[binary]==3.2.2
 
 # --- Caching / background jobs ---
-redis==5.0.8
+redis>=6.1.0,<7  # kombu 5.7 requires redis-py >= 6.1 (rebuild on 2026-12-10 failed with 5.0.8)
 celery==5.4.0
 
 # --- Auth & security ---
