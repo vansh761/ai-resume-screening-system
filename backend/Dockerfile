@@ -23,8 +23,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN pip install --no-cache-dir --user --default-timeout=1000 \
     torch==2.3.1+cpu --index-url https://download.pytorch.org/whl/cpu
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir --user --default-timeout=1000 -r requirements.txt
+# Exact versions of every package (constraints.txt): an unpinned transitive
+# dependency (kombu) once resolved to a release that needed a newer redis-py than
+# requirements.txt allowed, and the Celery broker stopped working. CI uses the same file.
+COPY requirements.txt constraints.txt ./
+RUN pip install --no-cache-dir --user --default-timeout=1000 -c constraints.txt -r requirements.txt
 
 # --- Stage 2: runtime image ---
 FROM python:3.11-slim AS runtime

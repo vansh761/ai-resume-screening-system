@@ -94,13 +94,15 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/constraints.txt
 
       - name: Install CPU-only PyTorch
         run: pip install "torch==${TORCH_VERSION}+cpu" --index-url https://download.pytorch.org/whl/cpu
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -c constraints.txt -r requirements.txt
 
       - name: Restore embedding model cache
         uses: actions/cache@v6
@@ -119,6 +121,22 @@ jobs:
 
       - name: Unit tests with coverage
         run: pytest -m unit -q -p no:cacheprovider --cov=app --cov-report=term-missing:skip-covered --cov-fail-under=85
+
+      - name: Celery round trip (real worker, real Redis, real Postgres)
+        # The unit tests replace the Celery dispatch with an inline runner, so they can
+        # never notice a broken broker. This starts a real worker and sends it real
+        # tasks. It runs BEFORE the integration tests because test_models_postgres.py
+        # drops every table when it finishes.
+        run: |
+          celery -A app.workers.celery_app worker --loglevel=info --concurrency=1 > /tmp/worker.log 2>&1 &
+          WORKER_PID=$!
+          trap 'kill $WORKER_PID 2>/dev/null || true' EXIT
+          for _ in $(seq 1 90); do
+            grep -q " ready\." /tmp/worker.log && break
+            sleep 2
+          done
+          grep -q " ready\." /tmp/worker.log || { echo "worker never became ready"; cat /tmp/worker.log; exit 1; }
+          python scripts/celery_roundtrip.py 300 || { echo "--- worker log ---"; cat /tmp/worker.log; exit 1; }
 
       - name: Integration tests (real Postgres and real Redis)
         run: pytest -m integration -q -p no:cacheprovider
