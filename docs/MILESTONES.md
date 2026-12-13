@@ -298,10 +298,29 @@ the most relevant resumes ranked by similarity.
 - `ruff --fix` and `pytest --cov` could not run inside the container: the container user can't write into the bind-mounted folder (`.ruff_cache`, `.coverage`). The same mismatch as the Alembic and `uploads/` cases earlier. The coverage run still printed all 164 passes and then crashed saving its data file
 
 **Known gaps (deliberate):**
-- No lock file or constraints file: transitive dependencies can drift between CI runs and the Docker image. A `constraints.txt` generated from the working image is the fix if CI turns flaky
-- Test coverage gaps: the real Celery task wrapper is only covered by manual runs (unit tests use an inline runner), only the summary path of the insights caching is unit-tested, and the seed script has no test
+- Dependency versions are pinned exactly in `backend/constraints.txt` and used by both the Dockerfile and CI (added after the December 2026 incident described below). It must be regenerated deliberately from a known-good image whenever `requirements.txt` changes
+- Test coverage gaps: the real Celery task wrapper is covered by the CI round-trip step (`scripts/celery_roundtrip.py`), not by the unit tests (they use an inline runner); only the summary path of the insights caching is unit-tested, and the seed script has no test
 - The real Gemini test (`llm_integration`) never runs in CI, because it needs a secret and spends quota
 - This is CI only. Nothing deploys, and the Docker image isn't published anywhere
 - CI depends on Hugging Face being reachable when the model cache is cold
 
 **Status:** Done. All three jobs green.
+
+
+### Addendum (Dec 10-12, 2026): the dependency incident
+
+**What happened.** Adding `openpyxl` for Milestone 13 forced a full rebuild of the image, which re-resolved every unpinned transitive dependency. `kombu` (Celery's messaging library, not pinned) resolved to 5.7.0, which needs redis-py 6.1 or newer, while `requirements.txt` pinned `redis==5.0.8`. Result: the API could not publish tasks (uploads came back with status `failed` immediately) and the worker could not connect (`VersionMismatch: Redis transport requires redis-py versions 6.1.0 or later. You have 5.0.8`).
+
+**Why nothing caught it.** The unit tests replace the Celery dispatch with an inline runner, the integration tests don't use Celery, and the CI runs on the previous commits (green) never published a task. The one place that crossed the real boundary was a manual smoke test.
+
+**How it was found.** The enqueue error handler logs the full traceback and marks the resume FAILED rather than crashing, so the cause was in the API log. A throwaway container (`pip install "redis>=6.1,<7"` plus building kombu's Redis client) confirmed the fix before any rebuild.
+
+**Fix.** `redis>=6.1,<7` (resolved to 6.4.0); `backend/constraints.txt` generated with `pip freeze` from the image that then passed the end-to-end run (132 packages, resolver dry run clean); the Dockerfile and the CI install both use `-c constraints.txt`; and a CI step starts a real worker and runs `scripts/celery_roundtrip.py` (real Redis, real Postgres), which exits non-zero unless a valid resume reaches COMPLETED and a corrupt one reaches FAILED. The script waits for a worker to answer a ping first, because a cold worker on a 2-core machine can take minutes to boot.
+
+**Other things hit.**
+- `docker compose up -d` failed to recreate the API container (`tried to kill container, but did not receive an exit event`); removing the stuck container and rerunning fixed it
+- The rebuild overwrote the old image tag, so a before/after package diff was impossible. The failing pair was only identifiable from the traceback
+- After `docker compose down`, `up -d backend` does not create the worker; use plain `docker compose up -d`
+- `DEBUG=true` echoes every SQL statement, which buried the script's own output in thousands of lines
+
+**Verified.** CI run #6 (`35ab7a0`) green in 2m 43s, including the round-trip step; locally the round trip passed with the valid resume completing in 45 s.
