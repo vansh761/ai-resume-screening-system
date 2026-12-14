@@ -6,11 +6,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_role
+from app.api.cache import get_analytics_cache
 from app.api.pagination import Page, page_params
 from app.db.session import get_db
 from app.models.application import Application
 from app.models.user import User, UserRole
 from app.schemas.application import ApplicationCreate, ApplicationRead
+from app.services.analytics_cache import AnalyticsCache
 from app.services.application_service import (
     DuplicateApplicationError,
     ResumeNotOwnedError,
@@ -40,6 +42,7 @@ def apply_to_job(
     application_in: ApplicationCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.CANDIDATE)),
+    cache: AnalyticsCache = Depends(get_analytics_cache),
 ) -> ApplicationRead:
     job = get_job(db, application_in.job_id)
     if job is None:
@@ -58,6 +61,7 @@ def apply_to_job(
     except ResumeNotReadyError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
+    cache.invalidate(job.recruiter_id)
     return application
 
 

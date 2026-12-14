@@ -6,11 +6,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, require_role
+from app.api.cache import get_analytics_cache
 from app.api.pagination import Page, page_params
 from app.db.session import get_db
 from app.models.job import Job, JobStatus
 from app.models.user import User, UserRole
 from app.schemas.job import JobCreate, JobRead, JobStatusUpdate
+from app.services.analytics_cache import AnalyticsCache
 from app.services.job_service import (
     create_job,
     get_job,
@@ -44,6 +46,7 @@ def create_job_endpoint(
     job_in: JobCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.RECRUITER)),
+    cache: AnalyticsCache = Depends(get_analytics_cache),
 ) -> JobRead:
     job = create_job(
         db,
@@ -57,6 +60,7 @@ def create_job_endpoint(
         required_skill_names=job_in.required_skills,
         preferred_skill_names=job_in.preferred_skills,
     )
+    cache.invalidate(current_user.id)
     return _to_job_read(job)
 
 
@@ -100,9 +104,11 @@ def update_job_status_endpoint(
     status_update: JobStatusUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.RECRUITER)),
+    cache: AnalyticsCache = Depends(get_analytics_cache),
 ) -> JobRead:
     job = get_job(db, job_id)
     if job is None or job.recruiter_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
     job = update_job_status(db, job, status_update.status)
+    cache.invalidate(current_user.id)
     return _to_job_read(job)

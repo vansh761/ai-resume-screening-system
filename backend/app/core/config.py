@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     RATE_LIMIT_ENABLED: bool = True
     # Separate Redis DB from Celery's (0), so limiter keys never mix with task queues.
     RATE_LIMIT_REDIS_DB: int = 1
+    # Analytics cache (Milestone 13): its own Redis DB, so it never mixes with Celery (0) or the limiter (1).
+    ANALYTICS_REDIS_DB: int = 2
+    # Safety net: entries expire on their own even if an invalidation is ever missed.
+    ANALYTICS_CACHE_TTL_SECONDS: int = 300
 
     DEFAULT_PAGE_SIZE: int = 20
     MAX_PAGE_SIZE: int = 100

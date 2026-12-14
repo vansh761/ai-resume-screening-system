@@ -25,10 +25,12 @@ from sqlalchemy.pool import StaticPool
 
 import app.services.resume_service as resume_service_module
 from app.db.base_class import Base
+from app.api.cache import get_analytics_cache
 from app.api.rate_limit import get_rate_limiter
 from app.db.session import get_db
 from app.main import create_application
 from app.services.resume_processing_service import process_resume
+from tests.unit.analytics_fakes import PassThroughCache
 from tests.unit.rate_limit_fakes import AllowAllLimiter
 
 
@@ -57,6 +59,7 @@ def client(db_session: Session, monkeypatch) -> Generator[TestClient, None, None
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_rate_limiter] = lambda: AllowAllLimiter()
+    app.dependency_overrides[get_analytics_cache] = lambda: PassThroughCache()
 
     def run_inline(resume_id) -> None:
         # Looked up at call time so per-file `isolate_storage` fixtures
