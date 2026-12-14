@@ -7,6 +7,7 @@ from app.api.v1.endpoints import (
     analytics,
     applications,
     auth,
+    exports,
     insights,
     jobs,
     resumes,
@@ -24,3 +25,4 @@ api_router.include_router(applications.router)
 api_router.include_router(analysis.router)
 api_router.include_router(insights.router)
 api_router.include_router(analytics.router)
+api_router.include_router(exports.router)

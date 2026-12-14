@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     ANALYTICS_REDIS_DB: int = 2
     # Safety net: entries expire on their own even if an invalidation is ever missed.
     ANALYTICS_CACHE_TTL_SECONDS: int = 300
+    # Most applicants one Excel export will contain (best-ranked first); the file says when it truncates.
+    EXPORT_MAX_ROWS: int = 5000
 
     DEFAULT_PAGE_SIZE: int = 20
     MAX_PAGE_SIZE: int = 100
