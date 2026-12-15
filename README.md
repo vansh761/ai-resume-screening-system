@@ -4,7 +4,7 @@
 
 A recruitment backend that parses resumes, extracts structured data, ranks candidates against job postings with a score a recruiter can audit factor by factor, and surfaces patterns across applicants. Built to production-style standards: layered architecture, background processing, migrations, rate limiting and CI.
 
-> **Status:** the backend is complete through Milestone 12 of 16. The React frontend, analytics dashboard and PDF/Excel export are still to come; see the [roadmap](#roadmap).
+> **Status:** the backend is complete through Milestone 13 of 16, analytics and exports included. The React frontend is still to come; see the [roadmap](#roadmap).
 
 ## What it does today
 
@@ -16,6 +16,7 @@ A recruitment backend that parses resumes, extracts structured data, ranks candi
 - **Applicant analysis:** k-means clusters labelled by their members' common skills, near-duplicate resume detection, and "candidates similar to this one"
 - **LLM insights (Gemini):** a resume summary, resume improvement suggestions, and interview questions tailored to a resume and job pair; results are cached so each is generated once
 - **API hardening:** pagination on every list endpoint, Redis-backed rate limiting, and strict upload and input validation
+- **Analytics and exports:** dashboard statistics for recruiters (cached in Redis), an Excel file of ranked applicants, and a PDF scorecard that shows each factor's score, weight and contribution
 
 ## How a resume is processed
 
@@ -95,7 +96,7 @@ docker compose exec backend python -m app.db.seed
 docker compose exec backend pytest -m unit
 ```
 
-CI runs 164 unit tests at about 90% line coverage, plus 5 integration tests against real Postgres and Redis. Integration tests need a throwaway database: one of them drops every table on teardown and refuses to run unless the database name ends in `_test`.
+CI runs the unit tests with an 85% coverage floor, the integration tests against real Postgres and Redis, and a real Celery round trip. Integration tests need a throwaway database: one of them drops every table on teardown and refuses to run unless the database name ends in `_test`.
 
 ```bash
 docker compose exec postgres psql -U postgres -c "CREATE DATABASE resume_screening_test;"
@@ -116,6 +117,8 @@ All routes are under `/api/v1` (except `GET /health`) and need a bearer token fr
 | Search | `POST /search/resumes` | recruiter |
 | Analysis | `GET /analysis/jobs/{job_id}/clusters`, `GET /analysis/duplicates`, `GET /analysis/resumes/{id}/similar` | recruiter |
 | Insights | `GET /insights/resumes/{id}/summary`, `GET /insights/resumes/{id}/improvements`, `GET /insights/applications/{id}/interview-questions` | candidate / recruiter |
+| Analytics | `GET /analytics/overview`, `GET /analytics/jobs/{job_id}` | recruiter |
+| Exports | `GET /exports/jobs/{job_id}/applicants.xlsx`, `GET /exports/applications/{id}/scorecard.pdf` | recruiter |
 
 List endpoints return `{items, total, limit, offset}` (default 20 per page, maximum 100).
 
@@ -141,8 +144,7 @@ docs/ build log and architecture notes
 
 | # | Milestone | Status |
 |---|---|---|
-| 1-12 | Scaffolding, database, auth, parsing, extraction, search, scoring, clustering, LLM insights, background processing, API hardening, CI | done |
-| 13 | Analytics and export API (statistics, Redis caching, PDF/Excel export) | planned |
+| 1-13 | Scaffolding, database, auth, parsing, extraction, search, scoring, clustering, LLM insights, background processing, API hardening, CI, analytics and exports | done |
 | 14 | Frontend foundation (React, TypeScript, Tailwind, auth, candidate screens) | planned |
 | 15 | Recruiter dashboard (charts, ranking table, comparison, resume preview) | planned |
 | 16 | Final documentation (architecture diagrams, screenshots, deployment guide) | planned |

@@ -324,3 +324,46 @@ the most relevant resumes ranked by similarity.
 - `DEBUG=true` echoes every SQL statement, which buried the script's own output in thousands of lines
 
 **Verified.** CI run #6 (`35ab7a0`) green in 2m 43s, including the round-trip step; locally the round trip passed with the valid resume completing in 45 s.
+
+
+---
+
+## Milestone 13 — Analytics & Exports
+
+**Goal:** Give a recruiter the aggregate picture behind a hiring pipeline, and files they can take away: the numbers a dashboard needs, an Excel list of ranked applicants, and a PDF that explains one candidate's score.
+
+**What we built:**
+- `GET /analytics/overview` (jobs and applications by status, average score) and `GET /analytics/jobs/{id}` (score histogram and summary, top applicant skills, most common missing required skills, applications per day). Recruiter-only, scoped to the caller's own jobs
+- A versioned Redis cache for both (own Redis DB 2, 300 s TTL): invalidated by the endpoints that change the numbers (job created, job status changed, application submitted)
+- `GET /exports/jobs/{id}/applicants.xlsx`: ranked applicants with every factor score, matched and missing skills, years, education level, applied date and resume file name, capped at `EXPORT_MAX_ROWS` (5000)
+- `GET /exports/applications/{id}/scorecard.pdf`: for each of the eight factors the stored score, the weight stored with that score, their product and a plain-language reason, plus a "basis" column that marks heuristics and keyword counts as such
+- Tests: 20 unit and 3 real-Redis tests for analytics and the cache, 25 unit tests for exports. Full unit suite: 209 passing locally
+
+**Key decisions:**
+- Plain counts use SQL `GROUP BY`; anything that reads the `explanation` JSON or buckets dates is done in Python, because JSON and date SQL differs between Postgres (production) and SQLite (the unit tests)
+- Cache keys carry a per-recruiter version number. Invalidation is one `INCR`: older entries are never read again and expire on their own, and a slow request that started before an invalidation can only write under the old version, so it cannot poison the cache. Version counters never expire, because an expired counter restarting at 0 could make an old entry readable again
+- Invalidation lives in the API endpoints, not the services, so services stay free of Redis. Redis being down fails open (compute from Postgres, log a warning, drop the invalidation), like the rate limiter; the TTL bounds how stale an entry can get
+- The test suite replaces the cache with an in-memory fake that round-trips values through JSON, so a result that is not JSON-safe fails in a unit test instead of in production
+- File builders work on plain dataclasses, not ORM objects, so they are tested without a database
+- Spreadsheet safety, checked rather than assumed: openpyxl stores a string starting with `=` as a real formula cell and keeps it through a save and reload; strings starting with `+`, `-` or `@` stay text; a control character raises `IllegalCharacterError`. Every text cell is sanitized anyway (control characters stripped, a leading apostrophe on `=`, `+`, `-`, `@`, tab or CR), because other consumers (CSV re-export, retyping a cell in Excel) treat the other prefixes as formulas. That is the standard OWASP mitigation; it was not tested here
+- The PDF never invents numbers: the contribution total is computed from the stored parts and printed next to the stored overall score, and it says "n/a" when an older score has no stored weights
+- Download file names are built from IDs only; responses are `no-store` and `nosniff`; both exports share one per-user rate limit (10 per minute)
+- The export includes each applicant's email. Only the owner of that job can download it
+
+**Verified:**
+- Lint clean; 20 + 3 + 25 new tests passing; 209 unit tests passing
+- Live against Postgres, the real worker and Redis: right after a job was created, the overview showed `total_jobs = 1` (the earlier empty overview had been cached, so a real invalidation reached real Redis), and Redis DB 2 held entries under versions 0 and 1 plus the version counter
+- Live export check: a resume went through the worker, the candidate applied, the Excel file had one ranked row with the right values and no formula cells, the PDF named the candidate and the factors, another recruiter got 404 for both files, and the candidate got 403
+
+**Unexplained (recorded, not resolved):**
+- The full unit suite took 56 minutes 30 seconds once, against 88 seconds the run before. The 25 new tests take 36 seconds on their own, so they are not the cause. This is the second slow outlier (the first was 20 minutes). Candidates are laptop power saving or sleep, and memory pressure; the evidence does not separate them. Use `--durations=5` on the next full run
+- One live check died with `Server disconnected without sending a response` while polling, and passed on the immediate rerun. By the time it was investigated the stack had been restarted 50 seconds earlier, so the logs for that moment were gone
+
+**Known gaps (deliberate):**
+- The built-in PDF fonts cover Latin-1 only: other scripts print as `?` in the PDF. The Excel file keeps full Unicode. Bundling a Unicode font is the fix
+- An escaped spreadsheet cell shows its leading apostrophe
+- Exports are capped, not paginated; the file says so when it truncates (note row and `X-Export-Truncated: true`). The file is built in memory inside the request, not in a background job
+- Data changed by anything other than the three invalidating endpoints (a script, a worker) appears in analytics only after the TTL. There is no application-status endpoint yet, so nothing invalidates on status changes
+- Dates are bucketed in UTC; the average score has no date filter
+
+**Status:** Done. 209 unit tests and the 3 analytics-cache integration tests passed locally, and the live export check passed.
