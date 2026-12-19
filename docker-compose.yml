@@ -21,9 +21,6 @@ services:
       # After a VM restart the first start can take a minute (cold disk, crash recovery).
       # Failures inside this window don't count, so `depends_on: service_healthy` keeps waiting.
       start_period: 90s
-      # After a VM restart the first start can take a minute (cold disk, crash recovery).
-      # Failures inside this window don't count, so `depends_on: service_healthy` keeps waiting.
-      start_period: 90s
 
   redis:
     image: redis:7-alpine
