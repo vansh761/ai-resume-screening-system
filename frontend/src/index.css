@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/*
+ * Palette: paper, ink, and the two marks a reviewer makes on a resume.
+ * `rule` draws separators; `edge` outlines controls (inputs, buttons) and is dark enough to be seen (3:1).
+ * Surfaces and text change with the theme through these variables, so components
+ * use one set of class names (bg-paper, text-ink, border-rule) and need no dark: variants.
+ */
+:root {
+  color-scheme: light;
+  --paper: #f4f5f8;
+  --sheet: #ffffff;
+  --ink: #16213a;
+  --on-ink: #ffffff;
+  --rule: #d6dbe6;
+  --edge: #7c879e;
+  --muted: #55607a;
+  --marker: #f6e27a;
+  --on-marker: #16213a;
+  --redpen: #bf3b2e;
+  --done: #2b7a5a;
+  --waiting: #9a6b00;
+}
+
+.dark {
+  color-scheme: dark;
+  --paper: #0e1524;
+  --sheet: #161f33;
+  --ink: #e8ecf4;
+  --on-ink: #0e1524;
+  --rule: #2b3753;
+  --edge: #66769a;
+  --muted: #9aa6bf;
+  --marker: #6f6218;
+  --on-marker: #fff6c9;
+  --redpen: #f0877b;
+  --done: #5fbf93;
+  --waiting: #e0b14a;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-sheet: var(--sheet);
+  --color-ink: var(--ink);
+  --color-on-ink: var(--on-ink);
+  --color-rule: var(--rule);
+  --color-edge: var(--edge);
+  --color-muted: var(--muted);
+  --color-marker: var(--marker);
+  --color-on-marker: var(--on-marker);
+  --color-redpen: var(--redpen);
+  --color-done: var(--done);
+  --color-waiting: var(--waiting);
+}
+
+/* System fonts only: no downloads, no third-party requests. The serif is for page titles. */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, "Times New Roman", serif;
+}
+
+@layer base {
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
