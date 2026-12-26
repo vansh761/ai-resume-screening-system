@@ -57,6 +57,14 @@ services:
       redis:
         condition: service_healthy
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      # A cold start after a restart takes about three minutes (the ML libraries load from a cold disk).
+      # Failures inside this window are not counted, so the container reads 'starting', not 'unhealthy'.
+      start_period: 300s
 
   worker:
     image: ai-resume-screening-system-backend
