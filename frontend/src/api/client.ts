@@ -73,7 +73,7 @@ export function describeFailure(
     serverMessage ??
     FALLBACK_MESSAGES[status] ??
     (status >= 500
-      ? `The server had a problem (error ${status}). Please try again.`
+      ? `The server had a problem (error ${status}). If it has just started, wait a minute and try again.`
       : `The request failed (error ${status}).`)
   return { message, fieldErrors }
 }

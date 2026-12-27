@@ -148,7 +148,7 @@ describe('request failures', () => {
 
     await expect(request('/jobs/')).rejects.toMatchObject({
       status: 502,
-      message: 'The server had a problem (error 502). Please try again.',
+      message: 'The server had a problem (error 502). If it has just started, wait a minute and try again.',
     })
   })
 

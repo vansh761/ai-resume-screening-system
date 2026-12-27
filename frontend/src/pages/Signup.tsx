@@ -43,13 +43,15 @@ export function Signup() {
     <Sheet className="mx-auto max-w-md p-6">
       <h1 className="font-display text-3xl">Create an account</h1>
       <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
-        <TextField label="Full name" name="full_name" autoComplete="name" value={fullName} onChange={setFullName} error={fieldErrors.full_name} />
+        <TextField label="Full name" name="full_name" autoComplete="name" maxLength={255} value={fullName} onChange={setFullName} error={fieldErrors.full_name} />
         <TextField label="Email" name="email" type="email" autoComplete="email" value={email} onChange={setEmail} error={fieldErrors.email} />
         <TextField
           label="Password"
           name="password"
           type="password"
           autoComplete="new-password"
+          hint="8 to 128 characters"
+          maxLength={128}
           value={password}
           onChange={setPassword}
           error={fieldErrors.password}

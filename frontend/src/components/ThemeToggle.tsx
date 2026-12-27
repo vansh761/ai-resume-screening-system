@@ -15,12 +15,14 @@ export function ThemeToggle() {
   }
 
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-pressed={dark}
-      className="rounded border border-edge px-3 py-1.5 text-sm hover:border-ink aria-pressed:bg-ink aria-pressed:text-on-ink"
-    >
+    <button type="button" role="switch" aria-checked={dark} onClick={toggle} className="flex items-center gap-2 text-sm">
+      <span
+        aria-hidden="true"
+        data-on={dark}
+        className="relative inline-block h-5 w-9 rounded-full border border-edge bg-paper transition-colors data-[on=true]:border-ink data-[on=true]:bg-ink"
+      >
+        <span className="absolute top-0.5 left-0.5 size-3.5 rounded-full bg-ink transition-transform in-data-[on=true]:translate-x-4 in-data-[on=true]:bg-on-ink" />
+      </span>
       Dark mode
     </button>
   )

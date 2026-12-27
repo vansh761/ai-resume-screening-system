@@ -1,14 +1,13 @@
 import { isRecord } from '../lib/guards'
-import { ApiError, request } from './client'
+import { request } from './client'
+import { unexpected } from './parse'
 import type { Role, SignupInput, User } from './types'
-
-const UNEXPECTED = 'The server sent a response this app does not understand.'
 
 function parseToken(data: unknown): string {
   if (isRecord(data) && typeof data.access_token === 'string' && data.access_token !== '') {
     return data.access_token
   }
-  throw new ApiError(0, UNEXPECTED)
+  throw unexpected()
 }
 
 function isRole(value: unknown): value is Role {
@@ -25,7 +24,7 @@ function parseUser(data: unknown): User {
   ) {
     return { id: data.id, email: data.email, full_name: data.full_name, role: data.role }
   }
-  throw new ApiError(0, UNEXPECTED)
+  throw unexpected()
 }
 
 export async function loginRequest(email: string, password: string): Promise<string> {

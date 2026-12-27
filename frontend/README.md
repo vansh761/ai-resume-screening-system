@@ -30,8 +30,10 @@ If your browser can't reach the dev server from outside WSL, add `-- --host`.
 src/
   api/         fetch wrapper (token, error mapping), typed calls, response types
   auth/        session state (AuthProvider), route guards, token storage
-  components/  shell (header, theme toggle) and the small shared UI pieces
-  pages/       one file per screen
+  components/  shell (header, navigation, theme switch), upload zone, score breakdown, toasts, shared UI pieces
+  hooks/       useLoad (data loading with reload) and usePollWhile (refresh while something is processing)
+  lib/         pure helpers: formatting, file checks, job search, score and skill helpers
+  pages/       one file per screen; pages/candidate/ holds overview, jobs, resumes and applications
   test/        test setup and helpers
 ```
 
