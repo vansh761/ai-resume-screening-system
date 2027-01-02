@@ -20,9 +20,15 @@ Configuration choices worth being able to explain:
   busy worker hoard messages while others sit idle.
 """
 
+import time
+
 from celery import Celery
+from celery.signals import worker_process_init
 
 from app.core.config import settings
+from app.core.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 celery_app = Celery(
     "resume_screening",
@@ -44,3 +50,23 @@ celery_app.conf.update(
     result_expires=3600,
     broker_connection_retry_on_startup=True,
 )
+
+
+@worker_process_init.connect
+def _preload_models(**_kwargs) -> None:
+    """
+    Load the ML models when a worker process starts, so the first resume doesn't wait for them.
+
+    Imported inside the function on purpose: the API imports this module too, and must not
+    load torch just to be able to enqueue a task. A failure here is logged and ignored; the
+    first resume then loads the models lazily, exactly as before.
+    """
+    started = time.monotonic()
+    try:
+        from app.ai.warmup import warm_up_models
+
+        warm_up_models()
+    except Exception:
+        logger.exception("Model warm-up failed; the first resume will load them instead")
+        return
+    logger.info(f"Models warmed up in {time.monotonic() - started:.1f}s")
